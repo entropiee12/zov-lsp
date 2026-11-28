@@ -1,22 +1,27 @@
 # zov-lsp
 
-The language server for [Zov](https://github.com/entropiee12/zov). It implements JSON-RPC over stdio and provides diagnostics, completion, and hover. Install the Zov compiler separately; the server invokes `zov --check` from `PATH` for diagnostics.
+The language server for [Zov](https://github.com/entropiee12/zov). It provides diagnostics, completion, and hover over JSON-RPC stdio.
 
-## Build
+## Install
 
-Build and install [Zov](https://github.com/entropiee12/zov) first, then:
+Install the Zov compiler first, then run:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/entropiee12/zov-lsp/main/install.sh | sh
+```
+
+This installs the latest stable language server to `~/.local/bin`, checks the SHA-256 checksum, and requires both `zov` and `zov-lsp` on `PATH`. Set `PREFIX=/path` for another install location.
+
+Prebuilt releases support Linux x86_64 and macOS Apple Silicon. Other targets can build from source:
 
 ```sh
 git clone https://github.com/entropiee12/zov-lsp.git
 cd zov-lsp
 make ZOV=/path/to/zov/zov ZOV_STD_PATH=/path/to/zov/lib/std
-make test ZOV=/path/to/zov/zov ZOV_STD_PATH=/path/to/zov/lib/std
 sudo make install
 ```
 
-The compiled `zov-lsp` must be on `PATH` beside `zov` for editor integrations. Set `ZOV_STD_PATH` if the compiler's standard library is not installed under its normal prefix. `PREFIX` defaults to `/usr/local`.
-
-The [editor extensions](https://github.com/entropiee12/zov-extensions) are maintained separately. This source was moved from the Zov compiler repository.
+Install the [editor extensions](https://github.com/entropiee12/zov-extensions) separately.
 
 ## AI usage
 
