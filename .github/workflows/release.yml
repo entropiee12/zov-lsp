@@ -1,0 +1,49 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, platform: linux, arch: x86_64 }
+          - { os: macos-latest, platform: macos, arch: aarch64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: entropiee12/zov
+          ref: cdaeedd0a52bffb16fc4bca40105c4a7823b569d
+          path: zov
+          submodules: recursive
+      - run: make -C zov
+      - run: make ZOV="$GITHUB_WORKSPACE/zov/zov" ZOV_STD_PATH="$GITHUB_WORKSPACE/zov/lib/std"
+      - run: PATH="$GITHUB_WORKSPACE/zov:$PATH" make test ZOV_STD_PATH="$GITHUB_WORKSPACE/zov/lib/std"
+      - run: mkdir -p dist && tar -czf "dist/zov-lsp-${{ matrix.platform }}-${{ matrix.arch }}.tar.gz" zov-lsp
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: all-dist
+          merge-multiple: true
+      - run: cd all-dist && sha256sum *.tar.gz > SHA256SUMS
+      - uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          files: |
+            all-dist/*.tar.gz
+            all-dist/SHA256SUMS
