@@ -1,0 +1,15 @@
+name: CI
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: entropiee12/zov
+          path: zov
+          submodules: recursive
+      - run: make -C zov
+      - run: make ZOV="$GITHUB_WORKSPACE/zov/zov" ZOV_STD_PATH="$GITHUB_WORKSPACE/zov/lib/std"
+      - run: PATH="$GITHUB_WORKSPACE/zov:$PATH" make test ZOV_STD_PATH="$GITHUB_WORKSPACE/zov/lib/std"
