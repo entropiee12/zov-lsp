@@ -87,6 +87,9 @@ caps = init["result"]["capabilities"]
 if caps.get("textDocumentSync") != 1 or not caps.get("hoverProvider"):
     print("wrong capabilities:", caps)
     sys.exit(1)
+if init["result"].get("serverInfo") != {"name": "zov-lsp", "version": "0.1.0"}:
+    print("wrong serverInfo:", init["result"].get("serverInfo"))
+    sys.exit(1)
 
 # 2: publishDiagnostics carrying the borrow error on the assignment line
 diag = next((m for m in msgs if m.get("method") == "textDocument/publishDiagnostics"
