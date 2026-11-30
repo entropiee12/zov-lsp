@@ -10,9 +10,14 @@ Install the Zov compiler first, then run:
 curl -fsSL https://raw.githubusercontent.com/entropiee12/zov-lsp/main/install.sh | sh
 ```
 
-This installs the latest stable language server to `~/.local/bin`, checks the SHA-256 checksum, and requires both `zov` and `zov-lsp` on `PATH`. Set `PREFIX=/path` for another install location.
+| Install detail | Value |
+| --- | --- |
+| Binary location | `~/.local/bin` by default. Override with `PREFIX=/path`. |
+| Verification | SHA-256 checksum |
+| Prebuilt targets | Linux x86_64 and macOS Apple Silicon |
+| Runtime | Both `zov` and `zov-lsp` must be on `PATH`. |
 
-Prebuilt releases support Linux x86_64 and macOS Apple Silicon. Other targets can build from source:
+Build from source on other targets:
 
 ```sh
 git clone https://github.com/entropiee12/zov-lsp.git
@@ -25,4 +30,6 @@ Install the [editor extensions](https://github.com/entropiee12/zov-extensions) s
 
 ## AI usage
 
-The human maintainer designs the language, compiler direction, and related tooling, and reviews changes with a chatbot or coding agent. Agents implement substantial code, tests, and documentation under human direction and review. Review does not establish correctness or production readiness.
+The maintainer directs and reviews the project. AI assists with implementation, tests, and documentation.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution and pull request standards.
