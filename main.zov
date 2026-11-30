@@ -35,6 +35,10 @@ use std::fs as fs;
 use std::map as map;
 use std::mem as mem;
 
+fn zov_lsp_version() str = {
+    return "0.1.0";
+};
+
 // ---- byte/string plumbing ----
 
 export fn finish(v: &vec::Vec[u8]) str = {
@@ -632,7 +636,10 @@ export fn main() i32 = {
         let has_id: bool = json_get_int(json, "id", &mut id);
 
         if (method == "initialize") {
-            simple_result(id, "\{\"capabilities\":\{\"textDocumentSync\":1,\"hoverProvider\":true,\"completionProvider\":\{\"triggerCharacters\":[\".\",\":\"]}}}");
+            let result: String = "\{\"capabilities\":\{\"textDocumentSync\":1,\"hoverProvider\":true,\"completionProvider\":\{\"triggerCharacters\":[\".\",\":\"]}},\"serverInfo\":\{\"name\":\"zov-lsp\",\"version\":\""
+                + zov_lsp_version() + "\"}}";
+            defer result.free();
+            simple_result(id, result.view());
         } else if (method == "shutdown") {
             if (has_id) {
                 simple_result(id, "null");
