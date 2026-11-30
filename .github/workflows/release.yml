@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: entropiee12/zov
-          ref: cdaeedd0a52bffb16fc4bca40105c4a7823b569d
+          ref: 7c98a8b66dbdf946c119a3621573b1e60694951e
           path: zov
           submodules: recursive
       - run: make -C zov
@@ -42,7 +42,16 @@ jobs:
       - run: cd all-dist && sha256sum *.tar.gz > SHA256SUMS
       - uses: softprops/action-gh-release@v2
         with:
-          generate_release_notes: true
+          body: |
+            Zov language server ${{ github.ref_name }}.
+
+            Specification and release history:
+            https://entropiee12.github.io/zov-docs/language/specification/ and
+            https://entropiee12.github.io/zov-docs/releases/changelog/
+
+            Commits for this release: https://github.com/entropiee12/zov-lsp/commits/${{ github.ref_name }}
+
+            Thanks to @entropiee12 for the Zov language server.
           prerelease: ${{ contains(github.ref_name, '-') }}
           files: |
             all-dist/*.tar.gz
