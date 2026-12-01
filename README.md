@@ -33,3 +33,7 @@ Install the [editor extensions](https://github.com/entropiee12/zov-extensions) s
 The maintainer directs and reviews the project. AI assists with implementation, tests, and documentation.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution and pull request standards.
+
+## License
+
+The zov-lsp source is licensed under [GPL-3.0-only](LICENSE). See [LICENSING.md](LICENSING.md) for scope and third-party notice boundaries.
