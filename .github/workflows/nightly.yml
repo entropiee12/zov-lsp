@@ -5,12 +5,15 @@ on:
     # Run every night in UTC; the probe below skips the build if nothing moved.
     - cron: '0 9 * * *'
   workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/nightly.yml'
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: zov-lsp-nightly
+  group: zov-lsp-nightly-${{ github.event_name == 'pull_request' && github.ref || 'publish' }}
   cancel-in-progress: false
 
 jobs:
@@ -19,6 +22,7 @@ jobs:
     outputs:
       changed: ${{ steps.check.outputs.changed }}
       state: ${{ steps.check.outputs.state }}
+      zov_sha: ${{ steps.check.outputs.zov_sha }}
     steps:
       - uses: actions/checkout@v4
       - id: check
@@ -26,15 +30,15 @@ jobs:
         run: |
           set -euo pipefail
           lsp_sha=$(git rev-parse HEAD)
-          zov_sha=$(git ls-remote https://github.com/entropiee12/zov.git refs/heads/main | cut -f1)
+          zov_sha=$(git ls-remote --exit-code https://github.com/entropiee12/zov.git HEAD | cut -f1)
           next_state="zov-lsp=${lsp_sha} zov=${zov_sha}"
 
           previous_state=""
-          if git fetch --no-tags --quiet origin nightly-state; then
+          if git fetch --no-tags --quiet origin refs/heads/nightly-state:refs/remotes/origin/nightly-state; then
             previous_state=$(git show refs/remotes/origin/nightly-state:nightly-state.txt 2>/dev/null || true)
           fi
 
-          if [ "$previous_state" = "$next_state" ]; then
+          if [ "$GITHUB_EVENT_NAME" != pull_request ] && [ "$previous_state" = "$next_state" ]; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "Nightly skipped: language server and compiler are unchanged."
           else
@@ -44,6 +48,7 @@ jobs:
             echo "Current:  ${next_state}"
           fi
           echo "state=$next_state" >> "$GITHUB_OUTPUT"
+          echo "zov_sha=$zov_sha" >> "$GITHUB_OUTPUT"
 
   build:
     needs: probe
@@ -60,6 +65,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: entropiee12/zov
+          ref: ${{ needs.probe.outputs.zov_sha }}
           path: zov
           submodules: recursive
       - run: make -C zov
@@ -74,13 +80,20 @@ jobs:
 
   publish:
     needs: [probe, build]
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: all-dist
           merge-multiple: true
-      - run: cd all-dist && sha256sum *.tar.gz > SHA256SUMS
+      - run: |
+          cd all-dist
+          sha256sum *.tar.gz > SHA256SUMS
+          sha256sum -c SHA256SUMS
       - name: Move the nightly tag to this commit
         run: |
           set -euo pipefail
@@ -111,8 +124,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if git fetch --no-tags --quiet origin nightly-state; then
-            git switch nightly-state
+          if git fetch --no-tags --quiet origin refs/heads/nightly-state:refs/remotes/origin/nightly-state; then
+            git switch --detach refs/remotes/origin/nightly-state
           else
             git switch --orphan nightly-state
           fi
@@ -122,7 +135,7 @@ jobs:
             echo "Nightly state already up to date."
           else
             git commit -m "nightly state: $GITHUB_SHA"
-            git push origin nightly-state
+            git push origin HEAD:refs/heads/nightly-state
           fi
 
   skipped:
