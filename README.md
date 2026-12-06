@@ -7,7 +7,7 @@ The language server for [Zov](https://github.com/entropiee12/zov). It provides d
 Install the Zov compiler first, then run:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/entropiee12/zov-lsp/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/entropiee12/zov-lsp/HEAD/install.sh | sh
 ```
 
 | Install detail | Value |
