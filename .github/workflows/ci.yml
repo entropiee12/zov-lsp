@@ -1,7 +1,23 @@
 name: CI
 on: [push, pull_request, workflow_dispatch]
 jobs:
+  classify:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.paths.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: paths
+        name: Classify changed paths (unknown means full CI)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: echo "run=$(python3 tools/changed_components.py)" >> "$GITHUB_OUTPUT"
   test:
+    if: github.event_name == 'workflow_dispatch' || needs.classify.outputs.run == 'true'
+    needs: [classify]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -13,3 +29,23 @@ jobs:
       - run: make -C zov
       - run: make ZOV="$GITHUB_WORKSPACE/zov/zov" ZOV_STD_PATH="$GITHUB_WORKSPACE/zov/lib/std"
       - run: PATH="$GITHUB_WORKSPACE/zov:$PATH" make test ZOV_STD_PATH="$GITHUB_WORKSPACE/zov/lib/std"
+  required:
+    name: LSP test gate
+    if: always()
+    needs: [classify, test]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify the test job ran or was correctly skipped
+        env:
+          EVENT: ${{ github.event_name }}
+          CLASSIFICATION: ${{ needs.classify.outputs.run }}
+          TEST_RESULT: ${{ needs.test.result }}
+        run: |
+          if [ "$EVENT" = workflow_dispatch ] || [ "$CLASSIFICATION" = true ]; then
+            test "$TEST_RESULT" = success
+          elif [ "$CLASSIFICATION" = false ]; then
+            test "$TEST_RESULT" = skipped
+          else
+            echo "Missing classification; refusing to accept skipped tests"
+            exit 1
+          fi
