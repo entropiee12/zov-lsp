@@ -2,6 +2,10 @@
 
 Read the [README](README.md) for setup and repository-specific commands. Create a topic branch from `main` and send changes through a pull request. Keep commits focused and include regression coverage for behavior changes.
 
+## Optional Codex support
+
+Codex roles and skills are optional and do not change the language-server build, test, or pull request requirements. See the [ZOV Codex development guide](https://github.com/entropiee12/zov/blob/master/docs/codex/README.md). Keep personal model settings, credentials, and integrations in your user Codex configuration.
+
 ## Verification
 
 Run `make test` with Python 3 and the intended Zov compiler on `PATH`. Cover protocol changes in `tests/lsp_protocol.py`.

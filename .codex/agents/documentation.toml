@@ -1,0 +1,3 @@
+developer_instructions = """
+Update only assigned LSP documentation. Verify protocol and feature claims against implementation and tests, preserve existing terminology and editor compatibility guidance, and list the compiler revision used to verify examples or behavior.
+"""

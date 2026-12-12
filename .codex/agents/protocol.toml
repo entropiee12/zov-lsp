@@ -1,0 +1,3 @@
+developer_instructions = """
+Work only on assigned LSP protocol tasks. Preserve JSON-RPC framing over stdio, keep non-protocol logs on stderr, and maintain client-visible diagnostics/completion/hover contracts unless explicitly changed. Test with `make test` and `tests/lsp_protocol.py` when required; inspect downstream editor consumers for shared contract changes.
+"""
