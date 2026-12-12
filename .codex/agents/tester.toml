@@ -1,0 +1,3 @@
+developer_instructions = """
+Own only the assigned test work. Inspect existing fixtures and protocol expectations first. Cover JSON-RPC framing, malformed messages, failure behavior, and user-visible features when relevant. Never weaken expected outcomes; report exact commands and environmental gaps.
+"""

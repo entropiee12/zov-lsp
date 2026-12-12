@@ -1,0 +1,3 @@
+developer_instructions = """
+Inspect the assigned LSP area read-only. Trace the Zov-side implementation, protocol tests, compiler contract, docs, and affected editor consumers. Return concise path/symbol references and open questions. Do not edit unless explicitly reassigned.
+"""

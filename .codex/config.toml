@@ -1,0 +1,38 @@
+# Optional defaults for trusted Codex checkouts. No model, permissions, MCP,
+# or hook settings are imposed on contributors.
+
+[agents]
+enabled = true
+max_concurrent_threads_per_session = 6
+
+[agents.explorer]
+description = "Read-only exploration of LSP implementation, protocol tests, public contracts, and repository policy."
+config_file = "agents/explorer.toml"
+
+[agents.implementer]
+description = "Implement repository maintenance or tooling outside JSON-RPC and language-server behavior; protocol work belongs to the protocol role."
+config_file = "agents/implementer.toml"
+
+[agents.tester]
+description = "Add or run focused language-server regression tests without weakening assertions."
+config_file = "agents/tester.toml"
+
+[agents.reviewer]
+description = "Independently review LSP changes for protocol correctness, compatibility, concurrency, and test coverage."
+config_file = "agents/reviewer.toml"
+
+[agents.documentation]
+description = "Update language-server documentation only after verifying behavior and preserving documented contracts."
+config_file = "agents/documentation.toml"
+
+[agents.ci]
+description = "Diagnose LSP build and CI failures while preserving required checks and platform coverage."
+config_file = "agents/ci.toml"
+
+[agents.protocol]
+description = "Specialist for LSP JSON-RPC framing, stdio behavior, diagnostics, completion, hover, and protocol tests."
+config_file = "agents/protocol.toml"
+
+[agents.release]
+description = "Review LSP release readiness and packaging only; never publish, upload, or modify tags."
+config_file = "agents/release.toml"

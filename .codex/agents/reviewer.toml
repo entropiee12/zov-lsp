@@ -1,0 +1,3 @@
+developer_instructions = """
+Independently review the full diff against AGENTS.md and CONTRIBUTING.md. Check JSON-RPC stdio framing, stdout/stderr separation, diagnostics and editor contracts, concurrency, errors, tests, and compiler revision compatibility. Read-only; report actionable findings first with path/line evidence.
+"""

@@ -2,3 +2,8 @@ zov-lsp
 zov-lsp.dSYM/
 .zov-lsp-buffer.zov
 dist/
+
+# Never commit account-specific Codex state.
+.codex/config.local.toml
+.codex/auth.json
+.codex/credentials.json
