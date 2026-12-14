@@ -68,6 +68,16 @@ jobs:
           ref: ${{ needs.probe.outputs.zov_sha }}
           path: zov
           submodules: recursive
+      - name: Install ZOV native build dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libgit2-dev libcurl4-openssl-dev
+      - name: Install ZOV native build dependencies (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install pkgconf libgit2 curl
+          echo "PKG_CONFIG_PATH=$(brew --prefix curl)/lib/pkgconfig" >> "$GITHUB_ENV"
       - run: make -C zov
       - run: make ZOV="$GITHUB_WORKSPACE/zov/zov" ZOV_STD_PATH="$GITHUB_WORKSPACE/zov/lib/std"
       - run: PATH="$GITHUB_WORKSPACE/zov:$PATH" make test ZOV_STD_PATH="$GITHUB_WORKSPACE/zov/lib/std"
