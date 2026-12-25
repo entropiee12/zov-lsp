@@ -342,12 +342,12 @@ export fn uri_to_path(uri: str) str = {
     return uri;
 };
 
-export fn run_check(path: str) str = {
+export fn run_check(path: str) String = {
     // PATH lookup: sh resolves zov wherever it is installed
     let cmd: String = "zov --check '" + path + "' 2>&1";
     let raw = c::popen(cmd.view(), "r");
     let fp: *c::FILE = match (raw) {
-        case null => { cmd.free(); return ""; },
+        case null => { cmd.free(); return String::new(); },
         case let p: *c::FILE => p,
     };
     let buf: [4096]u8;
@@ -365,8 +365,7 @@ export fn run_check(path: str) str = {
     };
     c::pclose(fp);
     cmd.free();
-    let out: str = heap_copy(finish(&bytes));
-    return out;
+    return String::from(finish(&bytes));
 };
 
 // extracts <line>, <col>, and message from one zovc diagnostic row
@@ -667,8 +666,9 @@ export fn main() i32 = {
                 doc_text = fs::readstr(path)
                     orelse String::new();
             };
-            let output: str = run_check(check_path);
-            publish_diagnostics(uri, output);
+            let output: String = run_check(check_path);
+            publish_diagnostics(uri, output.view());
+            output.free();
         } else if (method == "textDocument/completion") {
             completion_reply(id);
         } else if (method == "textDocument/hover") {
