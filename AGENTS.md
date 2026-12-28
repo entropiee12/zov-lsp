@@ -15,3 +15,7 @@
 - Keep the server in Zov. Preserve JSON-RPC framing over stdio and send any log output to stderr. Preserve client-visible diagnostics, completion, and hover behavior except where a change is intended.
 - Check the compiler-facing contract and coordinate changes that affect the editor extensions. Test compiler-dependent behavior with the intended compiler on `PATH`, even when overriding `ZOV` for the build.
 - Run `make test` with Python 3 and the intended compiler available. Use `tests/lsp_protocol.py` to cover protocol regressions.
+
+## AI co-author trailers
+
+When Claude Code, Codex, or ChatGPT Work materially contributes to a new commit, include that platform’s official `Co-authored-by` trailer exactly once. For Codex, including work through ChatGPT Work, use `Co-authored-by: Codex <noreply@openai.com>`. For Claude Code, use its built-in trailer. Use another platform’s trailer only when its official identity is verified; otherwise omit it. Never invent a trailer or backfill an earlier commit. This does not replace the required pull request disclosure of material AI assistance and human verification.
