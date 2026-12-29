@@ -36,16 +36,26 @@ fixture = sys.argv[3]
 
 
 def frame(obj):
-    body = json.dumps(obj).encode()
+    body = json.dumps(obj, ensure_ascii=False).encode()
     return b"Content-Length: " + str(len(body)).encode() + b"\r\n\r\n" + body
 
 
 # broken doc: assignment to an immutable binding (borrow error)
 broken_uri = "file://" + os.path.join(tmpdir, "lsp_broken.zov").replace(os.sep, "/")
+unicode_uri = "file://" + os.path.join(tmpdir, "lsp_unicode.zov").replace(os.sep, "/")
+injection_marker = os.path.join(tmpdir, "shell_injection_marker").replace(os.sep, "/")
+injection_uri = "file://" + os.path.join(
+    tmpdir, "lsp'; touch " + injection_marker + "; #.zov").replace(os.sep, "/")
 broken_text = (
     "export fn main() i32 = {\n"
     "    let x: i32 = 1;\n"
     "    x = 2;\n"
+    "    return x;\n"
+    "};\n"
+)
+unicode_text = (
+    "export fn main() i32 = {\n"
+    "    let s: str = \"😀\"; let x: i32 = 1; x = 2;\n"
     "    return x;\n"
     "};\n"
 )
@@ -54,8 +64,16 @@ session = b""
 session += frame({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {}})
 session += frame({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {
     "textDocument": {"uri": broken_uri, "languageId": "zov", "version": 1, "text": broken_text}}})
+session += frame({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {
+    "textDocument": {"uri": unicode_uri, "languageId": "zov", "version": 1, "text": unicode_text}}})
+session += frame({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {
+    "textDocument": {"uri": injection_uri, "languageId": "zov", "version": 1,
+                     "text": "export fn main() i32 = { return 0; };\n"}}})
 session += frame({"jsonrpc": "2.0", "id": 1, "method": "textDocument/completion", "params": {
     "textDocument": {"uri": broken_uri}, "position": {"line": 2, "character": 4}}})
+session += frame({"jsonrpc": "2.0", "method": "textDocument/didClose", "params": {
+    "textDocument": {"uri": broken_uri}}})
+session += frame({"jsonrpc": "2.0", "method": "$/cancelRequest", "params": {"id": 1}})
 session += frame({"jsonrpc": "2.0", "id": 2, "method": "shutdown"})
 session += frame({"jsonrpc": "2.0", "method": "exit"})
 
@@ -108,6 +126,27 @@ if "immutable binding" not in d["message"]:
 if d["range"]["start"]["line"] != 2:
     print("expected 0-based line 2, got", d["range"]["start"]["line"])
     sys.exit(1)
+closed_diags = [m for m in msgs if m.get("method") == "textDocument/publishDiagnostics"
+                and m["params"]["uri"] == broken_uri]
+if not closed_diags or closed_diags[-1]["params"]["diagnostics"] != []:
+    print("didClose did not clear diagnostics:", closed_diags)
+    sys.exit(1)
+
+# Compiler columns count UTF-8 bytes; LSP characters count UTF-16 code units.
+unicode_diag = next((m for m in msgs if m.get("method") == "textDocument/publishDiagnostics"
+                     and m["params"]["uri"] == unicode_uri), None)
+if not unicode_diag or len(unicode_diag["params"]["diagnostics"]) != 1:
+    print("missing Unicode diagnostic:", unicode_diag)
+    sys.exit(1)
+unicode_start = unicode_diag["params"]["diagnostics"][0]["range"]["start"]
+if unicode_start != {"line": 1, "character": 39}:
+    print("wrong UTF-16 diagnostic position after emoji:", unicode_start)
+    sys.exit(1)
+
+# The URI is deliberately shell-hostile. It must never be interpolated into a command.
+if os.path.exists(injection_marker):
+    print("document URI was evaluated by the shell")
+    sys.exit(1)
 
 # 3: completion items include the spec'd keywords and modules
 comp = next((m for m in msgs if m.get("id") == 1), None)
@@ -126,6 +165,29 @@ for want in ("orelse", "resource", "std::io", "std::vec", "std::map",
 bye = next((m for m in msgs if m.get("id") == 2), None)
 if not bye or bye.get("result") is not None:
     print("missing shutdown ack:", bye)
+    sys.exit(1)
+
+# Invalid JSON payloads are ignored without desynchronizing the next frame.
+malformed_session = (b"Content-Length: 3\r\n\r\n{?}" +
+                     frame({"jsonrpc": "2.0", "id": 3, "method": "initialize", "params": {}}) +
+                     frame({"jsonrpc": "2.0", "id": 4, "method": "shutdown"}) +
+                     frame({"jsonrpc": "2.0", "method": "exit"}))
+malformed_proc = subprocess.run([lsp_bin], input=malformed_session,
+                                capture_output=True, timeout=60, env=env)
+if malformed_proc.returncode != 0 or b'"id":3' not in malformed_proc.stdout:
+    print("server did not recover after malformed JSON payload:",
+          malformed_proc.returncode, malformed_proc.stderr.decode(errors="replace"))
+    sys.exit(1)
+
+# A malformed header has no trustworthy payload boundary; the server must close
+# cleanly rather than treating subsequent payload bytes as another header.
+bad_header_session = (b"Content-Length: nope\r\n\r\n" +
+                      frame({"jsonrpc": "2.0", "id": 5, "method": "initialize", "params": {}}))
+bad_header_proc = subprocess.run([lsp_bin], input=bad_header_session,
+                                 capture_output=True, timeout=60, env=env)
+if bad_header_proc.returncode != 0 or bad_header_proc.stdout:
+    print("server mishandled malformed Content-Length:",
+          bad_header_proc.returncode, bad_header_proc.stdout)
     sys.exit(1)
 
 sys.exit(0)
