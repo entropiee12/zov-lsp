@@ -142,6 +142,9 @@ export fn read_line_into(out: &mut str) bool = {
         if (ch == 10u8) {
             break;
         };
+        if (bytes.length >= 8192usize) {
+            return false;
+        };
         bytes.push(ch);
     };
     if (!got) {
@@ -154,6 +157,35 @@ export fn read_line_into(out: &mut str) bool = {
         };
     };
     *out = heap_copy(finish(&bytes));
+    return true;
+};
+
+export fn parse_content_length(line: str, out: &mut usize) bool = {
+    let prefix: str = "Content-Length:";
+    if (!strlib::startswith(line, prefix)) {
+        return false;
+    };
+    let mut i: usize = prefix.len;
+    while (i < line.len && (line.ptr[i] == 32u8 || line.ptr[i] == 9u8)) {
+        i += 1usize;
+    };
+    if (i >= line.len) {
+        return false;
+    };
+    let mut value: usize = 0usize;
+    while (i < line.len) {
+        let ch: u8 = line.ptr[i];
+        if (ch < 48u8 || ch > 57u8) {
+            return false;
+        };
+        let digit: usize = (ch - 48u8) as usize;
+        if (value > (16777216usize - digit) / 10usize) {
+            return false;
+        };
+        value = value * 10usize + digit;
+        i += 1usize;
+    };
+    *out = value;
     return true;
 };
 
@@ -342,12 +374,27 @@ export fn uri_to_path(uri: str) str = {
     return uri;
 };
 
-export fn run_check(path: str) String = {
-    // PATH lookup: sh resolves zov wherever it is installed
-    let cmd: String = "zov --check '" + path + "' 2>&1";
+export fn run_check_text(text: str) String = {
+    // The only path passed through the shell is a unique mkstemp result. It
+    // cannot contain user-controlled text or shell metacharacters.
+    let mut template: String = String::from("/tmp/zov-lsp-XXXXXX\0");
+    let fd: i32 = stdlib::mkstemp(template.view().ptr as *i8);
+    if (fd < 0i32) {
+        template.free();
+        return String::new();
+    };
+    u::close(fd);
+    let path: str = template.view()[0..(template.view().len - 1usize)];
+    let _ = fs::writestr(path, text);
+    let cmd: String = "zov --check " + path + " 2>&1";
     let raw = c::popen(cmd.view(), "r");
     let fp: *c::FILE = match (raw) {
-        case null => { cmd.free(); return String::new(); },
+        case null => {
+            cmd.free();
+            u::unlink(template.view().ptr as *void);
+            template.free();
+            return String::new();
+        },
         case let p: *c::FILE => p,
     };
     let buf: [4096]u8;
@@ -365,7 +412,10 @@ export fn run_check(path: str) String = {
     };
     c::pclose(fp);
     cmd.free();
-    return String::from(finish(&bytes));
+    let output: String = String::from(finish(&bytes));
+    u::unlink(template.view().ptr as *void);
+    template.free();
+    return output;
 };
 
 // extracts <line>, <col>, and message from one zovc diagnostic row
@@ -401,7 +451,35 @@ export fn parse_diag(line: str, ln: &mut i64, col: &mut i64,
     return true;
 };
 
-export fn publish_diagnostics(uri: str, output: str) void = {
+export fn lsp_character(line: str, byte_col: i64) usize = {
+    if (byte_col <= 1i64) {
+        return 0usize;
+    };
+    let limit: usize = (byte_col - 1i64) as usize;
+    let mut i: usize = 0usize;
+    let mut units: usize = 0usize;
+    while (i < line.len && i < limit) {
+        let b: u8 = line.ptr[i];
+        if (b < 128u8) {
+            i += 1usize;
+            units += 1usize;
+        } else if (b >= 240u8) {
+            i += 4usize;
+            units += 2usize;
+        } else if (b >= 224u8) {
+            i += 3usize;
+            units += 1usize;
+        } else if (b >= 192u8) {
+            i += 2usize;
+            units += 1usize;
+        } else {
+            i += 1usize;
+        };
+    };
+    return units;
+};
+
+export fn publish_diagnostics(uri: str, output: str, text: str) void = {
     let mut sb = vec::new[u8]();
     defer sb.free();
     put_str(&mut sb, "\{\"jsonrpc\":\"2.0\",\"method\":");
@@ -411,6 +489,8 @@ export fn publish_diagnostics(uri: str, output: str) void = {
     put_str(&mut sb, ",\"diagnostics\":[");
     let ls = strsplit::lines(output);
     defer ls.free();
+    let source_lines = strsplit::lines(text);
+    defer source_lines.free();
     let mut first = true;
     for (let idx in 0..(ls.len() as i64)) {
         let line: str = ls.get(idx as usize);
@@ -426,7 +506,11 @@ export fn publish_diagnostics(uri: str, output: str) void = {
         first = false;
         // LSP positions are 0-based; zovc emits 1-based lines
         let zline: usize = (ln - 1i64) as usize;
-        let zcol: usize = (col - 1i64) as usize;
+        let mut source_line: str = "";
+        if (zline < source_lines.len()) {
+            source_line = source_lines.get(zline);
+        };
+        let zcol: usize = lsp_character(source_line, col);
         put_str(&mut sb, "\{\"range\":\{\"start\":\{\"line\":");
         put_uint(&mut sb, zline);
         put_str(&mut sb, ",\"character\":");
@@ -507,6 +591,14 @@ export fn hover_reply(id: i64, text: str, line: i64, character: i64,
     send_json(finish(&sb));
 };
 
+export fn document_text(docs: &map::Map[String, String], uri: str) str = {
+    let found = docs.findstr(uri);
+    return match (found) {
+        case let p: &String => p.view(),
+        case map::MapNotFound => "",
+    };
+};
+
 // ---- completion ----
 
 export fn complete_item(sb: &mut vec::Vec[u8], label: str, kind: usize,
@@ -577,7 +669,8 @@ export fn simple_result(id: i64, result: str) void = {
 // ---- main loop ----
 
 export fn main() i32 = {
-    let mut doc_text: String = String::new();
+    let mut documents = map::new[String, String]();
+    defer documents.free();
     let mut docs = map::new[str, str]();
     defer docs.free();
     docs.insert("print", "`io::print[T](msg: T)` — stdout writer for any printable value");
@@ -601,6 +694,7 @@ export fn main() i32 = {
     while (running) {
         let mut length: usize = 0usize;
         let mut have_len = false;
+        let mut bad_headers = false;
         // headers terminate on the first empty line
         while (true) {
             let mut line: str = "";
@@ -612,16 +706,20 @@ export fn main() i32 = {
                 break;
             };
             if (strlib::startswith(line, "Content-Length:")) {
-                let tail: str = line[15..];
-                length = parse_i64(tail) as usize;
-                have_len = true;
+                if (have_len || !parse_content_length(line, &mut length)) {
+                    bad_headers = true;
+                } else {
+                    have_len = true;
+                };
             };
         };
         if (!running) {
             break;
         };
-        if (!have_len) {
-            continue;
+        if (bad_headers || !have_len) {
+            // A malformed header has no trustworthy payload boundary. Close
+            // the stream instead of interpreting payload bytes as headers.
+            break;
         };
         let mut json: str = "";
         if (!read_payload(length, &mut json)) {
@@ -645,6 +743,11 @@ export fn main() i32 = {
             };
         } else if (method == "exit") {
             stdlib::exit(0);
+        } else if (method == "$/cancelRequest") {
+            // Cancellation notifications have no response of their own.
+            // Requests are handled synchronously here, so a cancel message
+            // cannot arrive while a request is running. Ignore a late or
+            // unknown cancellation instead of emitting an unrelated reply.
         } else if (method == "textDocument/didOpen"
                    || method == "textDocument/didChange"
                    || method == "textDocument/didSave") {
@@ -654,35 +757,45 @@ export fn main() i32 = {
             };
             let mut text: str = "";
             let has_text: bool = json_get_str(json, "text", &mut text);
-            let path: str = uri_to_path(uri);
-            let mut check_path: str = path;
-            if (has_text && text != "") {
-                doc_text.free();
-                doc_text = String::from(text);
-                let _ = fs::writestr(".zov-lsp-buffer.zov", text);
-                check_path = ".zov-lsp-buffer.zov";
+            let mut content: String = String::new();
+            if (has_text) {
+                content = String::from(text);
             } else {
-                doc_text.free();
-                doc_text = fs::readstr(path)
-                    orelse String::new();
+                let existing = documents.findstr(uri);
+                match (existing) {
+                    case let p: &String => content = String::from(p.view()),
+                    case map::MapNotFound => {
+                        let path: str = uri_to_path(uri);
+                        content = fs::readstr(path) orelse String::new();
+                    },
+                };
             };
-            let output: String = run_check(check_path);
-            publish_diagnostics(uri, output.view());
+            documents.insert(String::from(uri), content);
+            let source: str = document_text(&documents, uri);
+            let output: String = run_check_text(source);
+            publish_diagnostics(uri, output.view(), source);
             output.free();
+        } else if (method == "textDocument/didClose") {
+            let mut uri: str = "";
+            if (json_get_str(json, "uri", &mut uri)) {
+                if (documents.removestr(uri)) {};
+                publish_diagnostics(uri, "", "");
+            };
         } else if (method == "textDocument/completion") {
             completion_reply(id);
         } else if (method == "textDocument/hover") {
+            let mut uri: str = "";
             let mut line: i64 = 0;
             let mut character: i64 = 0;
+            json_get_str(json, "uri", &mut uri);
             json_get_int(json, "line", &mut line);
             json_get_int(json, "character", &mut character);
-            hover_reply(id, doc_text.view(), line, character, &docs);
+            hover_reply(id, document_text(&documents, uri), line, character, &docs);
         } else {
             if (has_id) {
                 simple_result(id, "null");
             };
         };
     };
-    doc_text.free();
     return 0;
 };
